@@ -193,7 +193,8 @@
         function makeTextLayers(lines) {
           var payload = JSON.stringify(lines);
           var body =
-            "var d=app.activeDocument;" +
+            "var d;try{d=app.activeDocument;}catch(e){throw new Error('Hãy mở ảnh hoặc PSD trong Photopea trước.');}" +
+            "if(!d)throw new Error('Hãy mở ảnh hoặc PSD trong Photopea trước.');" +
             "var p=" +
             payload +
             ";" +
@@ -281,8 +282,8 @@
             if (pendingCommand) {
               finishCommand();
               setStatus(
-                "Photopea đã xử lý xong lệnh. Kiểm tra bảng Layers.",
-                false,
+                "Photopea kết thúc lệnh nhưng plugin không nhận được xác nhận tạo layer. Hãy mở ảnh/PSD, chọn layer đích và thử lại.",
+                true,
               );
             }
           } else if (event.data === "MTK:CONNECTED") {
