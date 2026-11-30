@@ -109,6 +109,47 @@
       .file-input {
         display: none;
       }
+
+      .settings-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 9px;
+        margin: 10px 0;
+      }
+
+      .field {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        gap: 4px;
+        color: #ddd;
+        font-size: 12px;
+      }
+
+      .field input,
+      .field select {
+        box-sizing: border-box;
+        width: 100%;
+        min-width: 0;
+        padding: 7px;
+        border: 1px solid #555;
+        border-radius: 4px;
+        background: #202020;
+        color: #f2f2f2;
+      }
+
+      .field input[type="color"] {
+        height: 34px;
+        padding: 3px;
+      }
+
+      .check-field {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        color: #ddd;
+        font-size: 12px;
+      }
     </style>
   </head>
   <body>
@@ -124,7 +165,8 @@
       <h2 id="import-heading">Import Translation</h2>
       <p>
         Chọn file .txt (mỗi dòng là một thoại), sau đó bấm vào thoại muốn tạo
-        thành layer chữ.
+        thành layer chữ. Chọn layer cần đặt thoại trước khi bấm; chữ sẽ căn giữa
+        theo layer đó.
       </p>
       <input
         id="translation-file"
@@ -143,9 +185,54 @@
     <section aria-labelledby="style-heading">
       <h2 id="style-heading">Thoai_chinh</h2>
       <p>
-        Font 000 SamaritanTall TB · cỡ 29 · leading 46 · căn giữa · màu đen.
-        Layer mới được đặt giữa canvas.
+        Các thiết lập này được áp dụng khi tạo layer từ Import Translation hoặc
+        khi bấm nút áp dụng bên dưới. Layer mới được đặt giữa layer đang chọn.
       </p>
+      <div class="settings-grid">
+        <label class="field" for="style-font">
+          Font
+          <input id="style-font" type="text" value="000 SamaritanTall TB" />
+        </label>
+        <label class="field" for="style-size">
+          Size
+          <input id="style-size" type="number" min="1" max="1000" step="0.5" value="29" />
+        </label>
+        <label class="field" for="style-alignment">
+          Căn lề
+          <select id="style-alignment">
+            <option value="LEFT">Trái</option>
+            <option value="CENTER" selected>Giữa</option>
+            <option value="RIGHT">Phải</option>
+          </select>
+        </label>
+        <label class="field" for="style-leading">
+          Leading
+          <input id="style-leading" type="number" min="1" max="1000" step="0.5" value="46" />
+        </label>
+        <label class="field" for="style-horizontal-scale">
+          Scale ngang (%)
+          <input id="style-horizontal-scale" type="number" min="1" max="1000" step="1" value="100" />
+        </label>
+        <label class="field" for="style-vertical-scale">
+          Scale dọc (%)
+          <input id="style-vertical-scale" type="number" min="1" max="1000" step="1" value="100" />
+        </label>
+        <label class="field" for="style-color">
+          Colour
+          <input id="style-color" type="color" value="#000000" />
+        </label>
+        <label class="check-field" for="style-bold">
+          <input id="style-bold" type="checkbox" />
+          Bold
+        </label>
+        <label class="check-field" for="style-italic">
+          <input id="style-italic" type="checkbox" />
+          Italic
+        </label>
+      </div>
+      <button id="apply-main-style" class="primary" type="button">
+        Áp dụng Thoai_chinh cho text layer đang chọn
+      </button>
       <input
         id="font-file"
         class="file-input"
@@ -177,9 +264,6 @@
         "use strict";
 
         var PHOTOPEA_ORIGIN = "https://www.photopea.com";
-        var FONT_FAMILY = "000 SamaritanTall TB";
-        var FONT_SIZE = 29;
-        var LEADING = 46;
         var statusElement = document.getElementById("status");
         var translationFile = document.getElementById("translation-file");
         var fontFile = document.getElementById("font-file");
@@ -208,38 +292,114 @@
           );
         }
 
-        function makeTextLayer(text, index) {
+        function getStyleSettings() {
+          var font = document.getElementById("style-font").value.trim();
+          var size = Number(document.getElementById("style-size").value);
+          var leading = Number(
+            document.getElementById("style-leading").value,
+          );
+          var horizontalScale = Number(
+            document.getElementById("style-horizontal-scale").value,
+          );
+          var verticalScale = Number(
+            document.getElementById("style-vertical-scale").value,
+          );
+          var color = document.getElementById("style-color").value;
+
+          if (!font) {
+            setStatus("Nhập tên font trong phần Thoai_chinh.", true);
+            return null;
+          }
+          if (
+            !isFinite(size) ||
+            size < 1 ||
+            size > 1000 ||
+            !isFinite(leading) ||
+            leading < 1 ||
+            leading > 1000 ||
+            !isFinite(horizontalScale) ||
+            horizontalScale < 1 ||
+            horizontalScale > 1000 ||
+            !isFinite(verticalScale) ||
+            verticalScale < 1 ||
+            verticalScale > 1000
+          ) {
+            setStatus(
+              "Size, leading và scale phải nằm trong khoảng 1–1000.",
+              true,
+            );
+            return null;
+          }
+
+          return {
+            font: font,
+            size: size,
+            alignment: document.getElementById("style-alignment").value,
+            bold: document.getElementById("style-bold").checked,
+            italic: document.getElementById("style-italic").checked,
+            leading: leading,
+            horizontalScale: horizontalScale,
+            verticalScale: verticalScale,
+            color: color,
+          };
+        }
+
+        function textStyleAssignments(styleVariable) {
+          return (
+            "t.font=" +
+            styleVariable +
+            ".font;" +
+            "t.size=" +
+            styleVariable +
+            ".size;" +
+            "t.useAutoLeading=false;" +
+            "t.leading=" +
+            styleVariable +
+            ".leading;" +
+            "t.justification=Justification[" +
+            styleVariable +
+            ".alignment];" +
+            "t.fauxBold=" +
+            styleVariable +
+            ".bold;" +
+            "t.fauxItalic=" +
+            styleVariable +
+            ".italic;" +
+            "t.horizontalScale=" +
+            styleVariable +
+            ".horizontalScale;" +
+            "t.verticalScale=" +
+            styleVariable +
+            ".verticalScale;" +
+            "var c=new SolidColor();c.rgb.hexValue=" +
+            styleVariable +
+            ".color.substring(1);t.color=c;"
+          );
+        }
+
+        function makeTextLayer(text, index, style) {
           var payload = JSON.stringify({
             text: text,
             name: "Translation " + String(index).padStart(2, "0"),
+            style: style,
           });
           var body =
             "var d=app.activeDocument;" +
             "var p=" +
             payload +
             ";" +
+            "var target=d.activeLayer;" +
+            "var b=target.bounds;" +
+            "var x=(b[0].as('px')+b[2].as('px'))/2;" +
+            "var y=(b[1].as('px')+b[3].as('px'))/2;" +
             "var l=d.artLayers.add();" +
             "l.kind=LayerKind.TEXT;" +
             "l.name=p.name;" +
             "var t=l.textItem;" +
             "t.contents=p.text;" +
-            "t.font=" +
-            JSON.stringify(FONT_FAMILY) +
-            ";" +
-            "t.size=" +
-            FONT_SIZE +
-            ";" +
-            "t.useAutoLeading=false;" +
-            "t.leading=" +
-            LEADING +
-            ";" +
-            "t.justification=Justification.CENTER;" +
-            "t.capitalization=FontCaps.NORMAL;" +
-            "var c=new SolidColor();c.rgb.red=0;c.rgb.green=0;c.rgb.blue=0;t.color=c;" +
-            "var h=d.height.as('px');" +
-            "t.position=[d.width.as('px')/2,h/2+" +
-            FONT_SIZE / 2 +
-            "];" +
+            "var s=p.style;" +
+            textStyleAssignments("s") +
+            "t.position=[new UnitValue(x,'px'),new UnitValue(y+s.size/2,'px')];" +
             "app.echoToOE('MTK:OK:Đã tạo '+p.name);";
           return photopeaScript(body);
         }
@@ -287,7 +447,9 @@
               button.textContent =
                 String(index + 1).padStart(2, "0") + " · " + line;
               button.addEventListener("click", function () {
-                if (sendScript(makeTextLayer(line, index + 1))) {
+                var style = getStyleSettings();
+                if (!style) return;
+                if (sendScript(makeTextLayer(line, index + 1, style))) {
                   setStatus(
                     "Đang tạo layer " +
                       String(index + 1).padStart(2, "0") +
@@ -312,6 +474,26 @@
           .getElementById("load-font")
           .addEventListener("click", function () {
             fontFile.click();
+          });
+
+        document
+          .getElementById("apply-main-style")
+          .addEventListener("click", function () {
+            var style = getStyleSettings();
+            if (!style) return;
+            var body =
+              "var d=app.activeDocument;" +
+              "var l=d.activeLayer;" +
+              "if(l.kind!==LayerKind.TEXT)throw new Error('Chọn một text layer trước.');" +
+              "var t=l.textItem;" +
+              "var s=" +
+              JSON.stringify(style) +
+              ";" +
+              textStyleAssignments("s") +
+              "app.echoToOE('MTK:OK:Đã áp dụng Thoai_chinh.');";
+            if (sendScript(photopeaScript(body))) {
+              setStatus("Đang áp dụng Thoai_chinh...", false);
+            }
           });
 
         fontFile.addEventListener("change", function () {
@@ -343,6 +525,7 @@
               "if(!b||b.length!==4){throw new Error('Hãy tạo vùng chọn quanh thoại trước.');}" +
               "var c=new SolidColor();c.rgb.red=255;c.rgb.green=255;c.rgb.blue=255;" +
               "d.selection.fill(c,ColorBlendMode.NORMAL,100,false);" +
+              "d.selection.deselect();" +
               "app.echoToOE('MTK:OK:Đã tô trắng vùng chọn trên layer hiện tại.');";
             if (sendScript(photopeaScript(body))) {
               setStatus(
@@ -354,8 +537,7 @@
 
         window.addEventListener("message", function (event) {
           if (
-            event.origin !== PHOTOPEA_ORIGIN ||
-            event.source !== window.parent
+            event.origin !== PHOTOPEA_ORIGIN
           )
             return;
           if (typeof event.data !== "string") return;
