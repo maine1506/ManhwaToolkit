@@ -147,6 +147,7 @@
         var translationText = document.getElementById("translation-text");
         var pendingCommand = 0;
         var commandSequence = 0;
+        var lastProgress = "";
 
         function setStatus(message, isError) {
           statusElement.textContent = message;
@@ -166,11 +167,14 @@
 
           var commandId = ++commandSequence;
           pendingCommand = commandId;
+          lastProgress = "";
           window.parent.postMessage(script, PHOTOPEA_ORIGIN);
           window.setTimeout(function () {
             if (pendingCommand === commandId) {
               setStatus(
-                "Photopea chưa phản hồi sau 20 giây. Đừng bấm lại; thoát chế độ sửa text (Enter/Esc) rồi kiểm tra Layers.",
+                "Photopea chưa phản hồi sau 20 giây. Bước cuối: " +
+                  (lastProgress || "chưa báo tiến độ") +
+                  ". Đừng bấm lại; thoát chế độ sửa text (Enter/Esc).",
                 true,
               );
             }
@@ -198,18 +202,24 @@
             "var p=" +
             payload +
             ";" +
-            "function px(v){if(v&&typeof v.as==='function')return v.as('px');if(v&&v.value!==undefined)return Number(v.value);return Number(v);}" +
+            "function progress(s){app.echoToOE('MTK:PROGRESS:'+s);}" +
+            "progress('Đã lấy tài liệu');" +
+            "function px(v){if(v===null||v===undefined)throw new Error('tọa độ không hợp lệ');if(v&&typeof v.as==='function')return v.as('px');var n=v&&v.value!==undefined?Number(v.value):Number(v);if(isFinite(n))return n;throw new Error('tọa độ không hợp lệ');}" +
             "var x=px(d.width)/2,y=px(d.height)/2,positionWarning='';" +
             "try{var b=d.activeLayer.bounds;if(!b||b.length!==4)throw new Error('bounds không hợp lệ');x=(px(b[0])+px(b[2]))/2;y=(px(b[1])+px(b[3]))/2;}catch(e){positionWarning='; dùng giữa canvas vì không đọc được bounds layer đang chọn';}" +
+            "progress('Đã tính vị trí');" +
             "var made=0,failures=[];" +
             "for(var i=0;i<p.length;i++){var l=null;try{" +
-            "l=d.artLayers.add();l.kind=LayerKind.TEXT;" +
-            "var t=l.textItem;t.kind=TextType.PARAGRAPHTEXT;t.width=300;t.height=230;" +
-            "t.position=[x-150,y-115];t.contents=p[i];" +
-            "l.name='Translation '+('0'+(i+1)).slice(-2);made++;" +
-            "}catch(e){if(l){try{l.remove();}catch(cleanupError){failures.push('Không xóa được layer lỗi '+(i+1));}}" +
-            "failures.push('Dòng '+(i+1)+': '+(e&&e.message?e.message:String(e)));}" +
-            "app.echoToOE('MTK:PROGRESS:'+(i+1)+'/'+p.length);}" +
+            "progress('Dòng '+(i+1)+'/'+p.length+': thêm layer');" +
+            "l=d.artLayers.add();progress('Dòng '+(i+1)+'/'+p.length+': đặt kiểu text');" +
+            "l.kind=LayerKind.TEXT;var t=l.textItem;" +
+            "progress('Dòng '+(i+1)+'/'+p.length+': đặt paragraph và kích thước');" +
+            "t.kind=TextType.PARAGRAPHTEXT;t.width=new UnitValue(300,'px');t.height=new UnitValue(230,'px');" +
+            "t.contents=p[i];t.position=[new UnitValue(x-150,'px'),new UnitValue(y-115,'px')];" +
+            "l.name='Translation '+('0'+(i+1)).slice(-2);l.visible=true;d.activeLayer=l;" +
+            "if(!l.visible||!d.activeLayer||d.activeLayer.name!==l.name||t.contents!==p[i])throw new Error('Photopea không xác nhận layer vừa tạo');made++;" +
+            "}catch(e){failures.push('Dòng '+(i+1)+': '+(e&&e.message?e.message:String(e)));}" +
+            "progress('Hoàn tất dòng '+(i+1)+'/'+p.length);}" +
             "var result='Đã tạo '+made+'/'+p.length+' text layer (300 x 230 px)'+positionWarning;" +
             "if(failures.length)result+=' | '+failures.join('; ');" +
             "app.echoToOE((made?'MTK:OK:':'MTK:ERROR:')+result);";
@@ -290,10 +300,9 @@
             finishCommand();
             setStatus("Kết nối Photopea thành công.", false);
           } else if (event.data.indexOf("MTK:PROGRESS:") === 0) {
+            lastProgress = event.data.slice("MTK:PROGRESS:".length);
             setStatus(
-              "Đang tạo text layer " +
-                event.data.slice("MTK:PROGRESS:".length) +
-                "...",
+              lastProgress,
               false,
             );
           } else if (event.data.indexOf("MTK:OK:") === 0) {
