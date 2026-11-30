@@ -72,14 +72,6 @@
         background: #3c72aa;
       }
 
-      .danger {
-        background: #713e3e;
-      }
-
-      .danger:hover {
-        background: #8a4949;
-      }
-
       .status {
         min-height: 18px;
         margin: 8px 0 0;
@@ -145,18 +137,6 @@
       </button>
     </section>
 
-    <section aria-labelledby="clean-heading">
-      <h2 id="clean-heading">Quick_Clean</h2>
-      <p>
-        Chọn layer ảnh cần sửa, dùng công cụ vùng chọn khoanh phần thoại, rồi
-        bấm nút dưới đây. Vùng chọn sẽ được tô trắng trực tiếp lên layer đang
-        chọn; thao tác có thể hoàn tác bằng Ctrl+Z.
-      </p>
-      <button id="quick-clean" class="danger" type="button">
-        Tô trắng vùng đã chọn
-      </button>
-    </section>
-
     <script>
       (function () {
         "use strict";
@@ -165,6 +145,8 @@
         var statusElement = document.getElementById("status");
         var translationFile = document.getElementById("translation-file");
         var translationText = document.getElementById("translation-text");
+        var pendingCommand = 0;
+        var commandSequence = 0;
 
         function setStatus(message, isError) {
           statusElement.textContent = message;
@@ -177,8 +159,27 @@
             return false;
           }
 
+          if (pendingCommand) {
+            setStatus("Photopea vẫn đang xử lý lệnh trước đó.", true);
+            return false;
+          }
+
+          var commandId = ++commandSequence;
+          pendingCommand = commandId;
           window.parent.postMessage(script, PHOTOPEA_ORIGIN);
+          window.setTimeout(function () {
+            if (pendingCommand === commandId) {
+              setStatus(
+                "Photopea chưa phản hồi sau 20 giây. Đừng bấm lại; thoát chế độ sửa text (Enter/Esc) rồi kiểm tra Layers.",
+                true,
+              );
+            }
+          }, 20000);
           return true;
+        }
+
+        function finishCommand() {
+          pendingCommand = 0;
         }
 
         function photopeaScript(body) {
@@ -206,7 +207,8 @@
             "t.position=[x-150,y-115];t.contents=p[i];" +
             "l.name='Translation '+('0'+(i+1)).slice(-2);made++;" +
             "}catch(e){if(l){try{l.remove();}catch(cleanupError){failures.push('Không xóa được layer lỗi '+(i+1));}}" +
-            "failures.push('Dòng '+(i+1)+': '+(e&&e.message?e.message:String(e)));}}" +
+            "failures.push('Dòng '+(i+1)+': '+(e&&e.message?e.message:String(e)));}" +
+            "app.echoToOE('MTK:PROGRESS:'+(i+1)+'/'+p.length);}" +
             "var result='Đã tạo '+made+'/'+p.length+' text layer (300 x 230 px)'+positionWarning;" +
             "if(failures.length)result+=' | '+failures.join('; ');" +
             "app.echoToOE((made?'MTK:OK:':'MTK:ERROR:')+result);";
@@ -268,25 +270,6 @@
             }
           });
 
-        document
-          .getElementById("quick-clean")
-          .addEventListener("click", function () {
-            var body =
-              "var d=app.activeDocument;" +
-              "var b;try{b=d.selection.bounds;}catch(e){throw new Error('Hãy tạo vùng chọn quanh thoại trước.');}" +
-              "if(!b||b.length!==4){throw new Error('Hãy tạo vùng chọn quanh thoại trước.');}" +
-              "var c=new SolidColor();c.rgb.red=255;c.rgb.green=255;c.rgb.blue=255;" +
-              "d.selection.fill(c,ColorBlendMode.NORMAL,100,false);" +
-              "d.selection.deselect();" +
-              "app.echoToOE('MTK:OK:Đã tô trắng vùng chọn trên layer hiện tại.');";
-            if (sendScript(photopeaScript(body))) {
-              setStatus(
-                "Đang tô trắng vùng chọn trên layer hiện tại...",
-                false,
-              );
-            }
-          });
-
         window.addEventListener("message", function (event) {
           if (
             event.origin !== PHOTOPEA_ORIGIN
@@ -294,11 +277,29 @@
             return;
           if (typeof event.data !== "string") return;
 
-          if (event.data === "MTK:CONNECTED") {
+          if (event.data === "done") {
+            if (pendingCommand) {
+              finishCommand();
+              setStatus(
+                "Photopea đã xử lý xong lệnh. Kiểm tra bảng Layers.",
+                false,
+              );
+            }
+          } else if (event.data === "MTK:CONNECTED") {
+            finishCommand();
             setStatus("Kết nối Photopea thành công.", false);
+          } else if (event.data.indexOf("MTK:PROGRESS:") === 0) {
+            setStatus(
+              "Đang tạo text layer " +
+                event.data.slice("MTK:PROGRESS:".length) +
+                "...",
+              false,
+            );
           } else if (event.data.indexOf("MTK:OK:") === 0) {
+            finishCommand();
             setStatus(event.data.slice("MTK:OK:".length), false);
           } else if (event.data.indexOf("MTK:ERROR:") === 0) {
+            finishCommand();
             setStatus(event.data.slice("MTK:ERROR:".length), true);
           }
         });
