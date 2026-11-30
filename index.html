@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Manhwa Toolkit</title>
+
+    <style>
+      body {
+        background: #252525;
+        color: white;
+        font-family: Arial, sans-serif;
+        padding: 15px;
+      }
+
+      button {
+        width: 100%;
+        padding: 12px;
+        margin-bottom: 10px;
+        background: #414141;
+        color: white;
+        border: none;
+        border-radius: 5px;
+        cursor: pointer;
+      }
+
+      button:hover {
+        background: #555;
+      }
+    </style>
+  </head>
+
+  <body>
+    <h3>Manhwa Toolkit</h3>
+
+    <button onclick="testConnection()">Test Connection</button>
+
+    <script>
+      function testConnection() {
+        window.parent.postMessage(
+          'alert("Ket noi thanh cong!")',
+          "https://www.photopea.com",
+        );
+      }
+    </script>
+  </body>
+</html>
