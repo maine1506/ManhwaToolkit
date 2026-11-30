@@ -204,8 +204,11 @@
             ";" +
             "function progress(s){app.echoToOE('MTK:PROGRESS:'+s);}" +
             "progress('Đã lấy tài liệu');" +
-            "function px(v){if(v===null||v===undefined)throw new Error('tọa độ không hợp lệ');if(v&&typeof v.as==='function')return v.as('px');var n=v&&v.value!==undefined?Number(v.value):Number(v);if(isFinite(n))return n;throw new Error('tọa độ không hợp lệ');}" +
-            "var x=px(d.width)/2,y=px(d.height)/2,positionWarning='';" +
+            "function px(v){if(v===null||v===undefined)throw new Error('tọa độ không hợp lệ');var n=v&&v.value!==undefined?Number(v.value):Number(v);if(isFinite(n))return n;throw new Error('tọa độ không hợp lệ');}" +
+            "progress('Đang đọc chiều rộng canvas');var canvasWidth=px(d.width);" +
+            "progress('Đang đọc chiều cao canvas');var canvasHeight=px(d.height);" +
+            "var x=canvasWidth/2,y=canvasHeight/2,positionWarning='';" +
+            "progress('Đang đọc bounds layer');" +
             "try{var b=d.activeLayer.bounds;if(!b||b.length!==4)throw new Error('bounds không hợp lệ');x=(px(b[0])+px(b[2]))/2;y=(px(b[1])+px(b[3]))/2;}catch(e){positionWarning='; dùng giữa canvas vì không đọc được bounds layer đang chọn';}" +
             "progress('Đã tính vị trí');" +
             "var made=0,failures=[];" +
