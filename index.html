@@ -2,45 +2,373 @@
 <html lang="vi">
   <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Manhwa Toolkit</title>
-
     <style>
-      body {
-        background: #252525;
-        color: white;
+      :root {
+        color-scheme: dark;
         font-family: Arial, sans-serif;
-        padding: 15px;
+        background: #252525;
+        color: #f2f2f2;
+      }
+
+      body {
+        margin: 0;
+        padding: 14px;
+      }
+
+      h1 {
+        margin: 0 0 6px;
+        font-size: 19px;
+      }
+
+      h2 {
+        margin: 0 0 8px;
+        font-size: 15px;
+      }
+
+      p {
+        margin: 6px 0 10px;
+        color: #c8c8c8;
+        font-size: 12px;
+        line-height: 1.45;
+      }
+
+      section {
+        margin-top: 14px;
+        padding: 12px;
+        border: 1px solid #444;
+        border-radius: 7px;
+        background: #2d2d2d;
       }
 
       button {
         width: 100%;
-        padding: 12px;
-        margin-bottom: 10px;
-        background: #414141;
-        color: white;
-        border: none;
+        margin: 4px 0;
+        padding: 10px;
+        border: 0;
         border-radius: 5px;
+        background: #454545;
+        color: #fff;
         cursor: pointer;
+        text-align: left;
       }
 
       button:hover {
-        background: #555;
+        background: #585858;
+      }
+
+      button:focus-visible,
+      input:focus-visible {
+        outline: 2px solid #8ab4f8;
+        outline-offset: 2px;
+      }
+
+      .primary {
+        background: #315f91;
+      }
+
+      .primary:hover {
+        background: #3c72aa;
+      }
+
+      .danger {
+        background: #713e3e;
+      }
+
+      .danger:hover {
+        background: #8a4949;
+      }
+
+      .translation-list {
+        max-height: 230px;
+        overflow-y: auto;
+        margin-top: 8px;
+      }
+
+      .translation-item {
+        overflow-wrap: anywhere;
+      }
+
+      .empty {
+        color: #aaa;
+        font-size: 12px;
+      }
+
+      .status {
+        min-height: 18px;
+        margin: 8px 0 0;
+        color: #a9d18e;
+        overflow-wrap: anywhere;
+      }
+
+      .status.error {
+        color: #ff9a9a;
+      }
+
+      .file-input {
+        display: none;
       }
     </style>
   </head>
-
   <body>
-    <h3>Manhwa Toolkit</h3>
+    <h1>Manhwa Toolkit</h1>
+    <button id="test-connection" type="button">
+      Kiểm tra kết nối Photopea
+    </button>
+    <p id="status" class="status" role="status" aria-live="polite">
+      Mở plugin này bên trong Photopea để bắt đầu.
+    </p>
 
-    <button onclick="testConnection()">Test Connection</button>
+    <section aria-labelledby="import-heading">
+      <h2 id="import-heading">Import Translation</h2>
+      <p>
+        Chọn file .txt (mỗi dòng là một thoại), sau đó bấm vào thoại muốn tạo
+        thành layer chữ.
+      </p>
+      <input
+        id="translation-file"
+        class="file-input"
+        type="file"
+        accept=".txt,text/plain"
+      />
+      <button id="choose-translation" class="primary" type="button">
+        Chọn file .txt
+      </button>
+      <div id="translation-list" class="translation-list">
+        <div class="empty">Chưa có nội dung được import.</div>
+      </div>
+    </section>
+
+    <section aria-labelledby="style-heading">
+      <h2 id="style-heading">Thoai_chinh</h2>
+      <p>
+        Font 000 SamaritanTall TB · cỡ 29 · leading 46 · căn giữa · màu đen.
+        Layer mới được đặt giữa canvas.
+      </p>
+      <input
+        id="font-file"
+        class="file-input"
+        type="file"
+        accept=".ttf,.otf,font/ttf,font/otf"
+      />
+      <button id="load-font" type="button">
+        Nạp font .ttf / .otf vào Photopea
+      </button>
+      <p>
+        Nếu font chưa có trong Photopea, hãy nạp file font trước khi tạo layer.
+      </p>
+    </section>
+
+    <section aria-labelledby="clean-heading">
+      <h2 id="clean-heading">Quick_Clean</h2>
+      <p>
+        Chọn layer ảnh cần sửa, dùng công cụ vùng chọn khoanh phần thoại, rồi
+        bấm nút dưới đây. Vùng chọn sẽ được tô trắng trực tiếp lên layer đang
+        chọn; thao tác có thể hoàn tác bằng Ctrl+Z.
+      </p>
+      <button id="quick-clean" class="danger" type="button">
+        Tô trắng vùng đã chọn
+      </button>
+    </section>
 
     <script>
-      function testConnection() {
-        window.parent.postMessage(
-          'alert("Ket noi thanh cong!")',
-          "https://www.photopea.com",
-        );
-      }
+      (function () {
+        "use strict";
+
+        var PHOTOPEA_ORIGIN = "https://www.photopea.com";
+        var FONT_FAMILY = "000 SamaritanTall TB";
+        var FONT_SIZE = 29;
+        var LEADING = 46;
+        var statusElement = document.getElementById("status");
+        var translationFile = document.getElementById("translation-file");
+        var fontFile = document.getElementById("font-file");
+        var translationList = document.getElementById("translation-list");
+
+        function setStatus(message, isError) {
+          statusElement.textContent = message;
+          statusElement.className = isError ? "status error" : "status";
+        }
+
+        function sendScript(script) {
+          if (window.parent === window) {
+            setStatus("Hãy mở plugin này bên trong Photopea.", true);
+            return false;
+          }
+
+          window.parent.postMessage(script, PHOTOPEA_ORIGIN);
+          return true;
+        }
+
+        function photopeaScript(body) {
+          return (
+            "(function(){try{" +
+            body +
+            "}catch(e){app.echoToOE('MTK:ERROR:'+(e&&e.message?e.message:String(e)));}})();"
+          );
+        }
+
+        function makeTextLayer(text, index) {
+          var payload = JSON.stringify({
+            text: text,
+            name: "Translation " + String(index).padStart(2, "0"),
+          });
+          var body =
+            "var d=app.activeDocument;" +
+            "var p=" +
+            payload +
+            ";" +
+            "var l=d.artLayers.add();" +
+            "l.kind=LayerKind.TEXT;" +
+            "l.name=p.name;" +
+            "var t=l.textItem;" +
+            "t.contents=p.text;" +
+            "t.font=" +
+            JSON.stringify(FONT_FAMILY) +
+            ";" +
+            "t.size=" +
+            FONT_SIZE +
+            ";" +
+            "t.useAutoLeading=false;" +
+            "t.leading=" +
+            LEADING +
+            ";" +
+            "t.justification=Justification.CENTER;" +
+            "t.capitalization=FontCaps.NORMAL;" +
+            "var c=new SolidColor();c.rgb.red=0;c.rgb.green=0;c.rgb.blue=0;t.color=c;" +
+            "var h=d.height.as('px');" +
+            "t.position=[d.width.as('px')/2,h/2+" +
+            FONT_SIZE / 2 +
+            "];" +
+            "app.echoToOE('MTK:OK:Đã tạo '+p.name);";
+          return photopeaScript(body);
+        }
+
+        document
+          .getElementById("test-connection")
+          .addEventListener("click", function () {
+            if (sendScript("app.echoToOE('MTK:CONNECTED');")) {
+              setStatus("Đang kiểm tra kết nối...", false);
+            }
+          });
+
+        document
+          .getElementById("choose-translation")
+          .addEventListener("click", function () {
+            translationFile.click();
+          });
+
+        translationFile.addEventListener("change", function () {
+          var file = translationFile.files && translationFile.files[0];
+          if (!file) return;
+
+          var reader = new FileReader();
+          reader.onerror = function () {
+            setStatus("Không đọc được file .txt.", true);
+          };
+          reader.onload = function () {
+            var contents = String(reader.result || "");
+            var lines = contents.split(/\r\n|\n|\r/).filter(function (line) {
+              return line.trim().length > 0;
+            });
+
+            translationList.textContent = "";
+            if (lines.length === 0) {
+              translationList.innerHTML =
+                '<div class="empty">File không có dòng thoại.</div>';
+              setStatus("File không có dòng thoại để import.", true);
+              return;
+            }
+
+            lines.forEach(function (line, index) {
+              var button = document.createElement("button");
+              button.type = "button";
+              button.className = "translation-item";
+              button.textContent =
+                String(index + 1).padStart(2, "0") + " · " + line;
+              button.addEventListener("click", function () {
+                if (sendScript(makeTextLayer(line, index + 1))) {
+                  setStatus(
+                    "Đang tạo layer " +
+                      String(index + 1).padStart(2, "0") +
+                      "...",
+                    false,
+                  );
+                }
+              });
+              translationList.appendChild(button);
+            });
+
+            setStatus(
+              "Đã import " + lines.length + " dòng từ " + file.name + ".",
+              false,
+            );
+          };
+          reader.readAsText(file, "UTF-8");
+          translationFile.value = "";
+        });
+
+        document
+          .getElementById("load-font")
+          .addEventListener("click", function () {
+            fontFile.click();
+          });
+
+        fontFile.addEventListener("change", function () {
+          var file = fontFile.files && fontFile.files[0];
+          if (!file) return;
+
+          var reader = new FileReader();
+          reader.onerror = function () {
+            setStatus("Không đọc được file font.", true);
+          };
+          reader.onload = function () {
+            if (!(reader.result instanceof ArrayBuffer)) {
+              setStatus("Không thể đọc dữ liệu font.", true);
+              return;
+            }
+            window.parent.postMessage(reader.result, PHOTOPEA_ORIGIN);
+            setStatus("Đã gửi font " + file.name + " tới Photopea.", false);
+          };
+          reader.readAsArrayBuffer(file);
+          fontFile.value = "";
+        });
+
+        document
+          .getElementById("quick-clean")
+          .addEventListener("click", function () {
+            var body =
+              "var d=app.activeDocument;" +
+              "var b;try{b=d.selection.bounds;}catch(e){throw new Error('Hãy tạo vùng chọn quanh thoại trước.');}" +
+              "if(!b||b.length!==4){throw new Error('Hãy tạo vùng chọn quanh thoại trước.');}" +
+              "var c=new SolidColor();c.rgb.red=255;c.rgb.green=255;c.rgb.blue=255;" +
+              "d.selection.fill(c,ColorBlendMode.NORMAL,100,false);" +
+              "app.echoToOE('MTK:OK:Đã tô trắng vùng chọn trên layer hiện tại.');";
+            if (sendScript(photopeaScript(body))) {
+              setStatus(
+                "Đang tô trắng vùng chọn trên layer hiện tại...",
+                false,
+              );
+            }
+          });
+
+        window.addEventListener("message", function (event) {
+          if (
+            event.origin !== PHOTOPEA_ORIGIN ||
+            event.source !== window.parent
+          )
+            return;
+          if (typeof event.data !== "string") return;
+
+          if (event.data === "MTK:CONNECTED") {
+            setStatus("Kết nối Photopea thành công.", false);
+          } else if (event.data.indexOf("MTK:OK:") === 0) {
+            setStatus(event.data.slice("MTK:OK:".length), false);
+          } else if (event.data.indexOf("MTK:ERROR:") === 0) {
+            setStatus(event.data.slice("MTK:ERROR:".length), true);
+          }
+        });
+      })();
     </script>
   </body>
 </html>
