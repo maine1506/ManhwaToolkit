@@ -116,7 +116,8 @@
       <p>
         Nhập hoặc dán thoại vào khung bên dưới. Mỗi dòng không rỗng sẽ tạo một
         text layer riêng. Các layer được đặt trong khung 300 × 230 px ở giữa
-        layer đang chọn, dùng kiểu chữ mặc định của Photopea.
+        layer đang chọn; nếu không đọc được bounds thì dùng vị trí 150, 115 px.
+        Kiểu chữ mặc định của Photopea được sử dụng.
       </p>
       <input
         id="translation-file"
@@ -204,12 +205,10 @@
             ";" +
             "function progress(s){app.echoToOE('MTK:PROGRESS:'+s);}" +
             "progress('Đã lấy tài liệu');" +
-            "function px(v){if(v===null||v===undefined)throw new Error('tọa độ không hợp lệ');var n=v&&v.value!==undefined?Number(v.value):Number(v);if(isFinite(n))return n;throw new Error('tọa độ không hợp lệ');}" +
-            "progress('Đang đọc chiều rộng canvas');var canvasWidth=px(d.width);" +
-            "progress('Đang đọc chiều cao canvas');var canvasHeight=px(d.height);" +
-            "var x=canvasWidth/2,y=canvasHeight/2,positionWarning='';" +
+            "function px(v){for(var depth=0;depth<4;depth++){if(v===null)return 0;if(v===undefined||v==='')throw new Error('tọa độ không hợp lệ');if(typeof v==='number'&&v===v&&v!==Infinity&&v!==-Infinity)return v;if(v&&v.value!==undefined){v=v.value;continue;}var n=Number(v);if(n===n&&n!==Infinity&&n!==-Infinity)return n;}throw new Error('tọa độ không hợp lệ');}" +
+            "var x=300,y=230,positionWarning='';" +
             "progress('Đang đọc bounds layer');" +
-            "try{var b=d.activeLayer.bounds;if(!b||b.length!==4)throw new Error('bounds không hợp lệ');x=(px(b[0])+px(b[2]))/2;y=(px(b[1])+px(b[3]))/2;}catch(e){positionWarning='; dùng giữa canvas vì không đọc được bounds layer đang chọn';}" +
+            "try{var b=d.activeLayer.bounds;if(!b||b.length!==4)throw new Error('bounds không hợp lệ');x=(px(b[0])+px(b[2]))/2;y=(px(b[1])+px(b[3]))/2;if(x!==x||y!==y||x===Infinity||x===-Infinity||y===Infinity||y===-Infinity)throw new Error('bounds không phải số hữu hạn');}catch(e){x=300;y=230;positionWarning='; dùng vị trí dự phòng vì không đọc được bounds layer đang chọn';}" +
             "progress('Đã tính vị trí');" +
             "var made=0,failures=[];" +
             "for(var i=0;i<p.length;i++){var l=null;try{" +
@@ -217,8 +216,8 @@
             "l=d.artLayers.add();progress('Dòng '+(i+1)+'/'+p.length+': đặt kiểu text');" +
             "l.kind=LayerKind.TEXT;var t=l.textItem;" +
             "progress('Dòng '+(i+1)+'/'+p.length+': đặt paragraph và kích thước');" +
-            "t.kind=TextType.PARAGRAPHTEXT;t.width=new UnitValue(300,'px');t.height=new UnitValue(230,'px');" +
-            "t.contents=p[i];t.position=[new UnitValue(x-150,'px'),new UnitValue(y-115,'px')];" +
+            "t.kind=TextType.PARAGRAPHTEXT;t.width=300;t.height=230;" +
+            "t.contents=p[i];t.position=[x-150,y-115];" +
             "l.name='Translation '+('0'+(i+1)).slice(-2);l.visible=true;d.activeLayer=l;" +
             "if(!l.visible||!d.activeLayer||d.activeLayer.name!==l.name||t.contents!==p[i])throw new Error('Photopea không xác nhận layer vừa tạo');made++;" +
             "}catch(e){failures.push('Dòng '+(i+1)+': '+(e&&e.message?e.message:String(e)));}" +
